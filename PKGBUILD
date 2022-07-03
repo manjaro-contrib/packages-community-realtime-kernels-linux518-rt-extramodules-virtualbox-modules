@@ -21,32 +21,24 @@ makedepends=("virtualbox-host-dkms>=$pkgver" 'dkms' "$_linuxprefix" "$_linuxpref
 provides=('VIRTUALBOX-HOST-MODULES')
 replaces=("linux516-rt-$_pkgname" "linux517-rt-$_pkgname")
 
-prepare() {
-  _kernver="$(cat /usr/lib/modules/$_extramodules/version)"
-  # dkms need modification to be run as user
-  cp -r /var/lib/dkms .
-  echo "dkms_tree='dkms'" > dkms.conf
-}
-
 build() {
   _kernver="$(cat /usr/lib/modules/$_extramodules/version)"
+
   # build host modules
-  msg2 'Host modules'
-  dkms --dkmsframework dkms.conf build "vboxhost/$_pkgver" -k "$_kernver"
+  echo 'Host modules'
+  fakeroot dkms build --dkmstree "$srcdir" -m vboxhost/${pkgver}_OSE -k ${_kernver}
 }
 
 package(){
   _kernver="$(cat /usr/lib/modules/$_extramodules/version)"
 
-  install -dm755 "$pkgdir/usr/lib/modules/$_extramodules"
-  cd "dkms/vboxhost/$_pkgver/$_kernver/$CARCH/module"
-  install -m644 * "$pkgdir/usr/lib/modules/$_extramodules"
-  find "$pkgdir" -name '*.ko' -exec gzip -9 {} +
-  sed -i -e "s/EXTRAMODULES='.*'/EXTRAMODULES='$_extramodules'/" "$startdir/virtualbox-host-modules.install"
+  cd "vboxhost/${pkgver}_OSE/$_kernver/$CARCH/module"
+  install -Dm644 * -t "$pkgdir/usr/lib/modules/$_extramodules/"
 
-  mkdir -p "$pkgdir/etc/modules-load.d"
-  echo "vboxdrv" > "$pkgdir/etc/modules-load.d/$_linuxprefix-virtualbox-host-modules.conf"
-  echo "vboxnetadp" >> "$pkgdir/etc/modules-load.d/$_linuxprefix-virtualbox-host-modules.conf"
-  echo "vboxnetflt" >> "$pkgdir/etc/modules-load.d/$_linuxprefix-virtualbox-host-modules.conf"
+  # compress each module individually
+  find "$pkgdir" -name '*.ko' -exec xz -T1 {} +
+
+  # systemd module loading
+  printf '%s\n' vboxdrv vboxnetadp vboxnetflt |
+  install -Dm644 /dev/stdin "$pkgdir/usr/lib/modules-load.d/$pkgname.conf"
 }
-
